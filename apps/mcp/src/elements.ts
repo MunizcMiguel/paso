@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { generateKeyBetween } from 'fractional-indexing';
-import { DEFAULT_FORMULA_SIZE, FORMULA_MIME_TYPE, formulaImage, readFormula, type Formula, type ExcalidrawElement as Element, type Step } from '@paso/shared';
+import { DEFAULT_FORMULA_SIZE, FORMULA_MIME_TYPE, findZone, formulaImage, readFormula, templateZones, type Formula, type ExcalidrawElement as Element, type Step } from '@paso/shared';
 import { lineHeightForFont, measureText } from './font.js';
 import type { ElementInput, ElementPatch } from './input.js';
 
@@ -149,6 +149,23 @@ function withFormulaAssets(step: Step, assets?: FormulaAssets): Step {
   return { ...step, files };
 }
 
+/**
+ * Elements placed in a zone of the step's layout, moved to canvas coordinates: x and y were measured from the zone's
+ * top-left. The element does not join the zone's frame, which is only a guide, so it stays editable here.
+ */
+export function placeInZones(step: Step, inputs: ElementInput[]): ElementInput[] {
+  return inputs.map((input) => {
+    if (!('zone' in input) || input.zone === undefined) return input;
+    const { zone: name, ...rest } = input;
+    const zone = findZone(step.elements, name);
+    if (!zone) {
+      const names = templateZones(step.elements).map((candidate) => `"${candidate.name}"`).join(', ');
+      throw new Error(`ZONE_NOT_FOUND. This step has no zone named "${name}". ${names ? `Its zones are ${names}.` : 'It has no zones: create it with create_step and a layoutId, or give canvas x and y without zone.'}`);
+    }
+    return { ...rest, x: zone.x + input.x, y: zone.y + input.y } as ElementInput;
+  });
+}
+
 export function addElements(step: Step, inputs: ElementInput[], assets?: FormulaAssets): Step {
   unique(inputs.map((input) => input.id));
   const elements = structuredClone(step.elements);
@@ -253,6 +270,7 @@ export function describeStep(step: Step, revision: string) {
     if (Number(left.x) < Number(right.x) + Number(right.width) && Number(left.x) + Number(left.width) > Number(right.x) &&
       Number(left.y) < Number(right.y) + Number(right.height) && Number(left.y) + Number(left.height) > Number(right.y)) overlaps.push([left.id, right.id]);
   }
-  return { stepId: step.id, title: step.title, speakerNotes: step.speakerNotes, ...(step.camera ? { camera: step.camera } : {}), revision, elements: boxes, overlaps,
+  const zones = templateZones(elements);
+  return { stepId: step.id, title: step.title, speakerNotes: step.speakerNotes, ...(step.camera ? { camera: step.camera } : {}), revision, elements: boxes, overlaps, ...(zones.length ? { zones } : {}),
     layoutNote: 'Coordinates are canvas pixels, x right, y down, x/y at the top-left. Overlaps are axis-aligned shape bounding-box intersections, not a full visual check. Read the step again after any conflict.' };
 }

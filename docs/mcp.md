@@ -188,13 +188,14 @@ IDs for projects, scenes and steps are service IDs, not names or paths.
 | `list_projects` | No arguments. Lists existing projects, revisions and errors for invalid projects. The reserved project `_loose` of loose diagrams is not listed; every other tool reaches it by ID, and the in-app agent is told its ID and scene when it works on a loose diagram. |
 | `read_project` | `projectId`. Returns its document and ordered scene documents with revisions. Scenes whose files are not valid are listed apart in `unreadable`, with the reason; they cannot be read or edited until their files are repaired. |
 | `read_scene` | `projectId`, `sceneId`. Returns the scene and ordered step IDs, titles, counts and revisions. |
-| `read_step` | `projectId`, `sceneId`, `stepId`. Returns the revision and a simple layout, including labels, connections and potential overlaps. |
+| `read_step` | `projectId`, `sceneId`, `stepId`. Returns the revision and a simple layout, including labels, connections and potential overlaps. A step with named frames also has `zones`: `{name, x, y, width, height}`. |
+| `read_template` | No arguments. The workspace template: `template` (`name`, `fields`, `show`, `colors`, `font`, `excludedProjectIds`), or `null` without one, and `layouts`, each `{id, title, zones}`. See [Templates](templates.md). |
 | `create_scene` | `projectId`, `name`, optional `id`. Appends an empty scene and returns its service envelope. |
-| `create_step` | `projectId`, `sceneId`, optional `id`, `title`, `speakerNotes`. Appends an empty step and returns its envelope. |
+| `create_step` | `projectId`, `sceneId`, optional `id`, `title`, `speakerNotes` and `layoutId`. Appends an empty step, or one started from that template layout with its zones as frames, and returns its envelope. |
 | `duplicate_step` | Step target, `revision`, optional new step `id` and `title`. Appends a full independent copy in the same scene, keeping element IDs, assets and unknown data. |
 | `update_step` | Step target, `revision`, and at least one of `title`, `speakerNotes` or `camera`. Changes metadata while preserving the rest of the snapshot. `camera` is `{x, y, width, height}` in canvas units, the area Present zooms to on that step, or `"previous"` to keep the previous step's camera (live, by position); each replaces the other and `null` removes either. `read_step` returns it when set and, for `"previous"`, `keptCamera`: `{fromStepId, x, y, width, height}`, or `null` for the whole scene. `read_scene` lists each step's `camera` when set. |
 | `delete_step` | Step target and `revision`. Deletes the step. Empty scenes are allowed, including after deleting their last step. |
-| `add_elements` | Step target, `revision`, `elements`. Adds one batch and returns the saved revision and layout. |
+| `add_elements` | Step target, `revision`, `elements`. Adds one batch and returns the saved revision and layout. Shapes, text and formulas accept `zone`, the name of one of the step's zones (case ignored): their `x` and `y` are then measured from its top-left. An unknown zone is `ZONE_NOT_FOUND`, with the step's zones. |
 | `update_elements` | Step target, `revision`, `elements` containing patches by `id`. Returns the saved revision and layout. |
 | `delete_elements` | Step target, `revision`, `ids`. Tombstones elements in this step. Deleting a shape also deletes bound labels and connected arrows. Cleans reciprocal bindings. |
 | `get_step_image` | Step target with optional `theme` (`light` by default or `dark`). Returns an MCP `image/png` content block and its source revision, or `isError` with a useful layout fallback. |
@@ -214,6 +215,16 @@ creation stays with the user or host. The session token is a full local-service
 credential, not a service-enforced tool-specific capability. A host must not
 make that credential available to an untrusted model through another tool. A
 client credential, by contrast, is limited by the service to these tools' routes.
+
+### Templates
+
+When the workspace has a template, every agent's instructions say how to use it:
+read it, propose an outline in chat (one line per step, with its title and
+layout), wait for the person's approval, then create the skeleton with
+`create_step` and `layoutId` and draw each step in its zones. Paso draws the
+header and footer itself, so agents never draw a logo, a course name or a step
+number. Codex, which does not read MCP instructions, gets the same text in its
+developer instructions.
 
 ### Speaker notes
 

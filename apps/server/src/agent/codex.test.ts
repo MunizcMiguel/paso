@@ -74,7 +74,7 @@ describe('Codex app-server adapter with a simulated harness and real board MCP',
     expect(await readdir(request.workDir)).toEqual([]);
     expect(thread.params.environments).toEqual([]);
     expect(thread.params.approvalPolicy).toBe('never');
-    expect(thread.params.dynamicTools).toHaveLength(13);
+    expect(thread.params.dynamicTools).toHaveLength(14);
     // English instructions; the agent still answers in the person's own language.
     expect(thread.params.baseInstructions).toContain("in the language of the user's message");
     expect(thread.params.developerInstructions).toMatch(/^You are working in the project "[^"]+"/);

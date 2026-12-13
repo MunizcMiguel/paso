@@ -110,7 +110,7 @@ describe('the board MCP server started by an outside harness', () => {
     const agent = await connect(clientToken, setup.env);
     try {
       const { tools } = await agent.client.listTools();
-      expect(tools.map((tool) => tool.name).sort()).toEqual(['list_projects', 'read_project', 'read_scene', 'read_step', 'create_scene', 'create_step', 'duplicate_step', 'update_step', 'delete_step', 'add_elements', 'update_elements', 'delete_elements', 'get_step_image', 'get_open_board', 'create_loose_diagram'].sort());
+      expect(tools.map((tool) => tool.name).sort()).toEqual(['list_projects', 'read_project', 'read_scene', 'read_step', 'create_scene', 'create_step', 'duplicate_step', 'update_step', 'delete_step', 'add_elements', 'update_elements', 'delete_elements', 'get_step_image', 'get_open_board', 'create_loose_diagram', 'read_template'].sort());
       expect(tools.every((tool) => tool.inputSchema.additionalProperties === false)).toBe(true);
 
       // What the person has open, as the app reports it.

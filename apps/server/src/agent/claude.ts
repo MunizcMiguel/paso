@@ -7,7 +7,7 @@ import type { AgentEvent, AgentRunRequest, FailureCode, HarnessAdapter, ToolTarg
 /** The name the Paso board server is registered under. Claude names its tools `mcp__<server>__<tool>`. */
 export const boardServerName = 'paso';
 const toolPrefix = `mcp__${boardServerName}__`;
-const readOnlyTools = new Set(['list_projects', 'read_project', 'read_scene', 'read_step', 'get_step_image']);
+const readOnlyTools = new Set(['list_projects', 'read_project', 'read_scene', 'read_step', 'get_step_image', 'read_template']);
 
 /**
  * Built-in tools denied by name as well. With `--tools ""` none of them exist, so this list is a

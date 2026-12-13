@@ -58,6 +58,7 @@ const TOOL_WORDS: Record<string, [running: string, done: string]> = {
   read_scene: ['Reading the scene', 'Read the scene'],
   read_step: ['Reading the step', 'Read the step'],
   get_step_image: ['Looking at the step', 'Looked at the step'],
+  read_template: ['Reading the template', 'Read the template'],
   create_scene: ['Creating a scene', 'Created a scene'],
   create_step: ['Creating the step', 'Created the step'],
   duplicate_step: ['Duplicating a step', 'Duplicated a step'],

@@ -5,10 +5,10 @@ import { harnessEnvironment, startProcess, type ManagedProcess } from './process
 import type { AgentRunRequest } from './types.js';
 
 export const codexBoardTools = [
-  'list_projects', 'read_project', 'read_scene', 'read_step', 'get_step_image',
+  'list_projects', 'read_project', 'read_scene', 'read_step', 'get_step_image', 'read_template',
   'create_scene', 'create_step', 'duplicate_step', 'update_step', 'delete_step', 'add_elements', 'update_elements', 'delete_elements',
 ] as const;
-export const codexReadOnlyTools = new Set<string>(codexBoardTools.slice(0, 5));
+export const codexReadOnlyTools = new Set<string>(codexBoardTools.slice(0, 6));
 
 /** MCP uses its own managed process group. The Codex process never receives the service token. */
 class BoardTransport implements Transport {

@@ -12,8 +12,10 @@ const style = {
   opacity: z.number().int().min(0).max(100).optional(),
 };
 const fontSize = z.number().min(12).max(96);
+/** A zone of the step's layout: x and y are then measured from the zone's top-left. */
+const zone = z.string().min(1).max(200).optional();
 const shape = {
-  id: idSchema, x: coordinate, y: coordinate,
+  id: idSchema, x: coordinate, y: coordinate, zone,
   width: size.optional(), height: size.optional(),
   label: text.optional(), fontSize: fontSize.optional(), ...style,
 };
@@ -21,9 +23,9 @@ export const elementInput = z.discriminatedUnion('type', [
   z.object({ type: z.literal('rectangle'), ...shape }).strict(),
   z.object({ type: z.literal('ellipse'), ...shape }).strict(),
   z.object({ type: z.literal('diamond'), ...shape }).strict(),
-  z.object({ type: z.literal('text'), id: idSchema, x: coordinate, y: coordinate, text, fontSize: fontSize.optional(), ...style }).strict(),
+  z.object({ type: z.literal('text'), id: idSchema, x: coordinate, y: coordinate, zone, text, fontSize: fontSize.optional(), ...style }).strict(),
   z.object({ type: z.literal('arrow'), id: idSchema, fromId: idSchema, toId: idSchema, strokeColor: color.optional(), strokeWidth: style.strokeWidth, opacity: style.opacity }).strict(),
-  z.object({ type: z.literal('formula'), id: idSchema, x: coordinate, y: coordinate, latex: formulaSourceSchema, size: fontSize.optional(), opacity: style.opacity }).strict(),
+  z.object({ type: z.literal('formula'), id: idSchema, x: coordinate, y: coordinate, zone, latex: formulaSourceSchema, size: fontSize.optional(), opacity: style.opacity }).strict(),
 ]);
 export const elementPatch = z.object({
   id: z.string().min(1).max(256), x: coordinate.optional(), y: coordinate.optional(),

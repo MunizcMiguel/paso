@@ -237,6 +237,12 @@ export function defaultLayoutSteps(): Step[] {
 // ---------------------------------------------------------------------------------------------------------------------
 // Template files
 
+/**
+ * How an agent uses the workspace template, in the board tools' own words. It is part of the board MCP's instructions
+ * and of the instructions of harnesses that do not read them.
+ */
+export const TEMPLATE_AGENT_GUIDE = 'The workspace may have a template: call read_template before building a new explanation. Paso draws its header and footer (logo, course, titles, step number) on every slide itself, so never draw them. Its layouts are slide types whose zones are named frames. Propose an outline in chat first, one line per step with its title and layout, and wait for the person to approve it. Then create the skeleton with create_step for each step, passing title, layoutId and speakerNotes, and draw each step, placing elements with zone and x/y measured from the zone. Keep each zone\'s content inside it, and use the zones for what their names say.';
+
 export const TEMPLATE_BUNDLE_FORMAT = 'paso-template';
 
 /** A template as one file, to share it or move it to another workspace: identity, layouts and their images. */

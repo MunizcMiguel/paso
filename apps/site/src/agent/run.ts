@@ -18,7 +18,7 @@ export type Timeline = { id: string; source: string; content: Bounds | null; anc
 export type Beat = { kind: 'say'; text: string } | { kind: 'call'; index: number; call: TimelineCall; duration: number };
 
 /** Reads that change nothing, as the app marks them. */
-export const READ_TOOLS = new Set(['list_projects', 'read_project', 'read_scene', 'read_step', 'get_step_image']);
+export const READ_TOOLS = new Set(['list_projects', 'read_project', 'read_scene', 'read_step', 'get_step_image', 'read_template']);
 
 /** The app's words for each tool (`TOOL_WORDS` in apps/web/src/components/AgentPanel.tsx). */
 export const TOOL_WORDS: Record<string, [running: string, done: string]> = {
@@ -27,6 +27,7 @@ export const TOOL_WORDS: Record<string, [running: string, done: string]> = {
   read_scene: ['Reading the scene', 'Read the scene'],
   read_step: ['Reading the step', 'Read the step'],
   get_step_image: ['Looking at the step', 'Looked at the step'],
+  read_template: ['Reading the template', 'Read the template'],
   create_scene: ['Creating a scene', 'Created a scene'],
   create_step: ['Creating the step', 'Created the step'],
   duplicate_step: ['Duplicating a step', 'Duplicated a step'],
@@ -44,6 +45,7 @@ export const TOOL_WORDS_ES: Record<string, [running: string, done: string]> = {
   read_scene: ['Leyendo la escena', 'Ha leído la escena'],
   read_step: ['Leyendo el paso', 'Ha leído el paso'],
   get_step_image: ['Mirando el paso', 'Ha mirado el paso'],
+  read_template: ['Leyendo la plantilla', 'Ha leído la plantilla'],
   create_scene: ['Creando una escena', 'Ha creado una escena'],
   create_step: ['Creando el paso', 'Ha creado el paso'],
   duplicate_step: ['Duplicando un paso', 'Ha duplicado un paso'],

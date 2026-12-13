@@ -26,10 +26,10 @@ export const agyServerName = 'paso';
 /** The version the board-only agent was verified with (AG-07). Older versions are refused. */
 export const agyMinimumVersion = '1.5.16';
 export const agyBoardTools = [
-  'list_projects', 'read_project', 'read_scene', 'read_step', 'get_step_image',
+  'list_projects', 'read_project', 'read_scene', 'read_step', 'get_step_image', 'read_template',
   'create_scene', 'create_step', 'duplicate_step', 'update_step', 'delete_step', 'add_elements', 'update_elements', 'delete_elements',
 ] as const;
-const readOnlyTools = new Set<string>(agyBoardTools.slice(0, 5));
+const readOnlyTools = new Set<string>(agyBoardTools.slice(0, 6));
 /** agy reaches MCP servers through these tools. Only calls naming the Paso server and a board tool are allowed. */
 const mcpCallTools = new Set(['call_mcp_tool']);
 const mcpResourceTools = new Set(['list_resources', 'read_resource']);

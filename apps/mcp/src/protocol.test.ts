@@ -9,7 +9,7 @@ import { createServer } from 'node:http';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import type { Step, Scene } from '@paso/shared';
+import { createTemplate, type Step, type Scene, type TemplateLayout } from '@paso/shared';
 import type { Envelope } from './api.js';
 
 const root = resolve(import.meta.dirname, '../../..');
@@ -81,7 +81,7 @@ afterAll(async () => {
 describe('compiled stdio MCP with a compiled local service', () => {
   it('offers only scoped board tools and reads projects', async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((tool) => tool.name).sort()).toEqual(['list_projects', 'read_project', 'read_scene', 'read_step', 'create_scene', 'create_step', 'duplicate_step', 'update_step', 'delete_step', 'add_elements', 'update_elements', 'delete_elements', 'get_step_image'].sort());
+    expect(tools.map((tool) => tool.name).sort()).toEqual(['list_projects', 'read_project', 'read_scene', 'read_step', 'create_scene', 'create_step', 'duplicate_step', 'update_step', 'delete_step', 'add_elements', 'update_elements', 'delete_elements', 'get_step_image', 'read_template'].sort());
     expect(tools.every((tool) => tool.description && tool.inputSchema.additionalProperties === false)).toBe(true);
     for (const name of ['create_step', 'update_step']) {
       expect(tools.find((tool) => tool.name === name)?.description).toMatch(/speakerNotes.*talking points.*privately.*PowerPoint/);
@@ -426,5 +426,33 @@ describe('compiled stdio MCP with a compiled local service', () => {
     expect(current.document.elements.find((element) => element.id === 'output')!.isDeleted).toBe(true);
     expect(current.document.elements.find((element) => element.id === 'process-output')!.isDeleted).toBe(true);
     expect((await value<{ steps: unknown[] }>('read_scene', { projectId: 'protocol', sceneId })).steps).toHaveLength(3);
+  });
+
+  it('reads the workspace template and builds a step from a layout, placing elements in its zones', async () => {
+    expect((await value<{ template: unknown }>('read_template')).template).toBeNull();
+    await api('/api/template', 'PUT', createTemplate('University', { fields: { course: 'Strength of Materials', degree: '', author: '', license: '' } }));
+    const { template, layouts } = await value<{ template: { name: string; fields: { course: string } }; layouts: TemplateLayout[] }>('read_template');
+    expect(template.name).toBe('University');
+    expect(template.fields.course).toBe('Strength of Materials');
+    const layout = layouts.find((candidate) => candidate.id === 'layout-figure-formulas')!;
+    expect(layout.zones.map((zone) => zone.name)).toEqual(['figure', 'formulas']);
+
+    const created = await value<Envelope<Step>>('create_step', { projectId: 'protocol', sceneId, title: 'Centre and radius', layoutId: layout.id });
+    const step = await value<{ revision: string; zones: TemplateLayout['zones'] }>('read_step', target(created.document.id));
+    expect(step.zones.map((zone) => zone.name)).toEqual(['figure', 'formulas']);
+    const formulas = step.zones.find((zone) => zone.name === 'formulas')!;
+    const placed = await value<{ revision: string; elements: Array<{ id: string; x: number; y: number; editable: boolean }> }>('add_elements', {
+      ...target(created.document.id), revision: step.revision,
+      elements: [{ type: 'text', id: 'centre', zone: 'Formulas', x: 10, y: 20, text: 'C = 30 MPa' }],
+    });
+    expect(placed.elements.find((element) => element.id === 'centre')).toMatchObject({ x: formulas.x + 10, y: formulas.y + 20, editable: true });
+    const missing = await call('add_elements', { ...target(created.document.id), revision: placed.revision, elements: [{ type: 'text', id: 'lost', zone: 'notes', x: 0, y: 0, text: 'x' }] });
+    expect(missing.isError).toBe(true);
+    expect((missing.content[0] as { text: string }).text).toMatch(/^ZONE_NOT_FOUND\. .*"figure", "formulas"/);
+    const unknown = await call('create_step', { projectId: 'protocol', sceneId, layoutId: 'no-such-layout' });
+    expect(unknown.isError).toBe(true);
+    const { revision } = await api<{ revision: string }>('/api/template');
+    const removed = await fetch(`${url}/api/template`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}`, 'If-Match': `"${revision}"` } });
+    expect(removed.ok).toBe(true);
   });
 });
