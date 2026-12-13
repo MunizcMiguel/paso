@@ -174,6 +174,41 @@ creating a project with that ID returns 409 `RESERVED_PROJECT`, and
 `POST /projects/_loose/reveal` returns 404. An agent session on `_loose` must name
 its scene (400 `SCENE_REQUIRED` otherwise).
 
+### Template
+
+The open workspace's template (see the data format and [Templates](templates.md))
+lives in the reserved project `_template`, in the hidden folder `.template`.
+
+- `GET /template` returns `{ template, revision, layoutsSceneId, layouts }`:
+  `template` is the identity or `null`, `revision` its ETag or `null`, and each
+  layout is `{ id, title, zones }`, with zones `{ name, x, y, width, height }`
+  from its named frames. A `template.json` that does not parse is reported in
+  `error`, with `template: null`.
+- `PUT /template` saves the identity. A first save makes `_template` and, when it
+  has no layouts yet, adds the five default ones. Replacing an existing template
+  needs its `If-Match` (428 `REVISION_REQUIRED` or 409 `REVISION_CONFLICT`).
+- `DELETE /template` removes `template.json` with its `If-Match`; the layouts
+  stay, so a new template can use them again.
+- `GET /template/file` exports the whole template as one `paso-template` file:
+  the identity, the layout steps and every image they and the logo use, in
+  base64. `PUT /template/file` imports one, replacing the identity and the
+  layouts; an image the file lacks is 422 `MISSING_ASSET`, and a different image
+  under an existing file ID is 409 `IMMUTABLE_ASSET`.
+- `GET /template/layouts/:id` returns a layout step's envelope.
+
+The layouts are an ordinary scene of `_template`, so the Canvas edits them with
+the usual step routes. `GET /projects` never lists `_template`; renaming or
+deleting it returns 400 `RESERVED_PROJECT`, creating a project with that ID 409
+`RESERVED_PROJECT`, `POST /projects/_template/reveal` 404, and moving a scene to
+or from it 400 `MOVE_NOT_SUPPORTED`. An image upload to `_template` (the logo,
+before the first save) creates the project. Every write through the template
+routes sends a `template` event.
+
+`POST /projects/:p/scenes/:s/steps` accepts `layoutId`: the new step starts as a
+copy of that layout, with its images, and its frames are marked
+`customData.pasoZone: { layoutId, zone }`. An unknown layout is 404
+`LAYOUT_NOT_FOUND`.
+
 ### Moving a scene
 
 `POST /projects/:p/scenes/:s/move` puts the scene in the project named by
@@ -1001,7 +1036,7 @@ is read.
 
 | Method | Path |
 | --- | --- |
-| GET | `/api/health`, `/api/view`, `/api/projects`, `/api/projects/:p`, `/api/projects/:p/scenes`, `/api/projects/:p/scenes/:s`, `/api/projects/:p/scenes/:s/steps`, `/api/projects/:p/scenes/:s/steps/:t`, `/api/projects/:p/assets/:file` |
+| GET | `/api/health`, `/api/view`, `/api/template`, `/api/projects`, `/api/projects/:p`, `/api/projects/:p/scenes`, `/api/projects/:p/scenes/:s`, `/api/projects/:p/scenes/:s/steps`, `/api/projects/:p/scenes/:s/steps/:t`, `/api/projects/:p/assets/:file` |
 | POST | `/api/formulas/render`, `/api/projects/:p/scenes`, `/api/projects/:p/scenes/:s/steps`, `/api/projects/:p/scenes/:s/steps/:t/duplicate` |
 | PUT | `/api/projects/:p/scenes/:s/steps/:t`, `/api/projects/:p/scenes/:s/steps/:t/formulas` |
 | DELETE | `/api/projects/:p/scenes/:s/steps/:t`, `/api/client-session` |

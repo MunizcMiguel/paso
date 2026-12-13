@@ -1,7 +1,9 @@
+import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import {
-  createTemplate, defaultLayoutSteps, describeLayout, findZone, frameElement, parseStep, stepFromLayout,
-  templateApplies, templateSchema, templateZones, withoutZoneGuides, type ExcalidrawElement,
+  createTemplate, defaultLayoutSteps, describeLayout, findZone, frameElement, parseProject, parseScene, parseStep, parseTemplate,
+  stepFromLayout, TEMPLATE_PROJECT_ID, templateApplies, templateSchema, templateZones, validateProjectTree, withoutZoneGuides,
+  type ExcalidrawElement,
 } from './index.js';
 
 const box = (id: string, extra: Record<string, unknown> = {}) =>
@@ -59,5 +61,41 @@ describe('layouts and zones', () => {
     const shown = withoutZoneGuides([...content.elements, frameElement('own', 'mine', [0, 0, 5, 5], 'b0')]);
     expect(shown.map((element) => element.id)).toEqual(['inside', 'own']);
     expect((shown[0] as Record<string, unknown>).frameId).toBeNull();
+  });
+});
+
+describe('the Mohr example workspace on disk', () => {
+  const root = new URL('../../../examples/mohr-uniovi/workspace/', import.meta.url);
+  const readJson = async (url: URL): Promise<unknown> => JSON.parse(await readFile(url, 'utf8'));
+  async function scene(projectRoot: URL) {
+    const project = parseProject(await readJson(new URL('project.json', projectRoot)));
+    const sceneRoot = new URL(`scenes/${project.sceneIds[0]}/`, projectRoot);
+    const document = parseScene(await readJson(new URL('scene.json', sceneRoot)));
+    const steps = await Promise.all(document.stepIds.map(async (id) => parseStep(await readJson(new URL(`steps/${id}.json`, sceneRoot)))));
+    for (const step of steps) for (const asset of Object.values(step.files)) expect((await readFile(new URL(asset.path, projectRoot))).length).toBeGreaterThan(0);
+    validateProjectTree({ project, scenes: [{ scene: document, steps }] });
+    return { project, steps };
+  }
+
+  it('has a valid template with its logo and the default layouts', async () => {
+    const template = parseTemplate(await readJson(new URL('.template/template.json', root)));
+    expect(template.name).toBe('Universidad de Oviedo');
+    expect((await readFile(new URL(`.template/${template.logo!.path}`, root))).length).toBeGreaterThan(0);
+    const { project, steps } = await scene(new URL('.template/', root));
+    expect(project.id).toBe(TEMPLATE_PROJECT_ID);
+    expect(steps.map((step) => step.id)).toEqual(defaultLayoutSteps().map((step) => step.id));
+  });
+
+  it('builds the explanation from layouts: every step keeps its zones as guides, and no drawing sits in a frame', async () => {
+    const { steps } = await scene(new URL('mohr-uniovi/', root));
+    expect(steps).toHaveLength(10);
+    for (const step of steps) {
+      const guides = step.elements.filter((element) => element.type === 'frame');
+      expect(guides.length).toBeGreaterThan(0);
+      expect(guides.every((guide) => withoutZoneGuides([guide]).length === 0)).toBe(true);
+      expect(step.elements.every((element) => !element.frameId)).toBe(true);
+    }
+    expect(templateZones(steps[0].elements).map((zone) => zone.name)).toEqual(['title', 'subtitle']);
+    expect(templateZones(steps[1].elements).map((zone) => zone.name)).toEqual(['figure', 'formulas']);
   });
 });

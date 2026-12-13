@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "_template",
+  "name": "Template",
+  "createdAt": "2026-12-13T08:37:01.922Z",
+  "updatedAt": "2026-12-13T08:37:01.956Z",
+  "sceneIds": [
+    "3c1909a0-7687-43a4-8d05-fc7a3f7231e5"
+  ]
+}

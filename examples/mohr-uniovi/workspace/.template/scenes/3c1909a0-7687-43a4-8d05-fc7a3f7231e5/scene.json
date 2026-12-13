@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "3c1909a0-7687-43a4-8d05-fc7a3f7231e5",
+  "name": "Layouts",
+  "stepIds": [
+    "layout-cover",
+    "layout-figure-formulas",
+    "layout-figure-notes",
+    "layout-data-figure",
+    "layout-summary"
+  ]
+}

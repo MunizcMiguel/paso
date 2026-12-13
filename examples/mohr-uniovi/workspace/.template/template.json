@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "name": "Universidad de Oviedo",
+  "logo": {
+    "fileId": "672f3d26d020a0a2f0a45ec169528a87",
+    "path": "assets/672f3d26d020a0a2f0a45ec169528a87.png",
+    "mimeType": "image/png",
+    "width": 902,
+    "height": 361
+  },
+  "colors": {
+    "primary": "#00837b",
+    "accent": "#00a0d8",
+    "text": "#1b1b1f",
+    "muted": "#7d7f80"
+  },
+  "font": "serif",
+  "fields": {
+    "course": "Resistencia de Materiales",
+    "degree": "Grado en Ingeniería Mecánica",
+    "author": "Universidad de Oviedo",
+    "license": "MIT"
+  },
+  "show": {
+    "logo": true,
+    "sceneTitle": true,
+    "stepTitle": true,
+    "course": true,
+    "degree": true,
+    "author": true,
+    "license": true,
+    "stepNumber": true
+  },
+  "excludedProjectIds": []
+}

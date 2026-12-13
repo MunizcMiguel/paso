@@ -51,6 +51,41 @@ is under way, the service may leave `<source>/.moves/<sceneId>.json` and
 `<target>/.incoming/<sceneId>/`; neither is part of a project, and both are gone
 once the move finishes or is undone (see the service API).
 
+## Template
+
+A workspace can have one template: an identity that Paso draws over every slide,
+and layouts to start new steps from. It is kept in a second reserved project, in
+the hidden folder `.template` at the workspace root:
+
+```text
+<workspace>/
+  .template/
+    project.json        id "_template", name "Template"
+    template.json       the identity
+    assets/<fileId>.<ext>   the logo and the layouts' images
+    scenes/<sceneId>/...    one scene, "Layouts": each step is a layout
+```
+
+`template.json` is a strict version 1 document:
+
+| Field | Meaning |
+| --- | --- |
+| `schemaVersion`, `name` | `1`, and the template's name. |
+| `logo` | Optional: `fileId`, `path` (in `assets/`), `mimeType` (PNG, JPEG, SVG or WebP), `width`, `height`. |
+| `colors` | `primary`, `accent`, `text`, `muted`, each `#rrggbb`. |
+| `font` | `serif` or `sans`. |
+| `fields` | `course`, `degree`, `author`, `license`: free text, possibly empty. |
+| `show` | Booleans: `logo`, `sceneTitle`, `stepTitle`, `course`, `degree`, `author`, `license`, `stepNumber`. |
+| `excludedProjectIds` | Projects whose slides show no identity. |
+
+A layout is an ordinary step. Its named frames are its zones. A step made from a
+layout is a copy of it, element IDs included, whose frames carry
+`customData.pasoZone: { layoutId, zone }`: they guide the drawing and are hidden
+in Present and the exports. Later changes to the template or the layouts change
+no existing step; the identity, which is drawn at show time, applies to every
+slide at once. `@paso/shared` exports `TEMPLATE_PROJECT_ID`,
+`TEMPLATE_PROJECT_FOLDER`, `isTemplateProject`, the schemas and the zone helpers.
+
 ## Documents
 
 | File | Required fields | Optional fields |

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "mohr-uniovi",
+  "name": "Círculo de Mohr",
+  "createdAt": "2026-12-13T08:37:01.988Z",
+  "updatedAt": "2026-12-13T08:37:08.580Z",
+  "sceneIds": [
+    "mohr-tensiones"
+  ]
+}
