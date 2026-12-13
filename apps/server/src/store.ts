@@ -2,7 +2,9 @@ import { watch, type FSWatcher } from 'node:fs';
 import {
   createProject, createScene, createStep, duplicateStep, idSchema, parseProject, parseScene, parseStep,
   validateProjectTree, stepSchema, iconNameSchema, isLooseProject, LOOSE_PROJECT_ID, LOOSE_PROJECT_NAME,
-  type Project, type ProjectTree, type Scene, type Step,
+  isTemplateProject, TEMPLATE_PROJECT_ID, TEMPLATE_PROJECT_NAME, TEMPLATE_FILE, TEMPLATE_LAYOUTS_SCENE_NAME, TEMPLATE_BUNDLE_FORMAT,
+  SCHEMA_VERSION, parseTemplate, templateBundleSchema, describeLayout, defaultLayoutSteps, stepFromLayout,
+  type Project, type ProjectTree, type Scene, type Step, type Template, type TemplateBundle,
 } from '@paso/shared';
 import { z, ZodError } from 'zod';
 import { Disk, assetName, hash, jsonBytes, type Document, type RecordFile } from './disk.js';
@@ -22,7 +24,12 @@ const projectCreateInput = z.object({ id: idSchema.optional(), name: z.string().
 const projectPatchInput = z.object({ name: z.string().min(1).optional(), icon: iconNameSchema.nullable().optional() }).strict()
   .refine((data) => data.name !== undefined || data.icon !== undefined, { message: 'Send a name, an icon, or both.' });
 const orderInput = z.object({ ids: z.array(idSchema) }).strict();
-const stepInput = stepSchema.omit({ schemaVersion: true }).partial().strict();
+/** A new step can start from a template layout: a copy of its drawing, with its frames as zone guides. */
+const stepCreateInput = stepSchema.omit({ schemaVersion: true }).partial().extend({ layoutId: idSchema.optional() }).strict();
+const templatePath = `${TEMPLATE_PROJECT_ID}/${TEMPLATE_FILE}`;
+const templateBytes = (template: Template) => Buffer.from(`${JSON.stringify(template, null, 2)}\n`);
+/** The reserved projects are read by their IDs only: never listed, created, renamed or deleted as projects. */
+const isReserved = (id: string) => isLooseProject(id) || isTemplateProject(id);
 const duplicateInput = z.object({ id: idSchema.optional(), title: z.string().max(500).optional() }).strict();
 /** `index` is where the scene goes in the target's scene list, 0 for first; without it, it goes last. */
 const moveInput = z.object({ projectId: idSchema, index: z.number().int().min(0).optional() }).strict();
@@ -350,8 +357,8 @@ export class Store {
     if (revision !== `"${record.revision}"`) throw new ApiError(409, 'REVISION_CONFLICT', 'Document changed. Read it again before writing.');
   }
   async list() {
-    // The loose diagrams' reserved project is never listed: it is read by its ID only.
-    const ids = (await this.disk.projectIds()).filter((id) => !isLooseProject(id));
+    // The reserved projects, loose diagrams and the template, are never listed: they are read by their IDs only.
+    const ids = (await this.disk.projectIds()).filter((id) => !isReserved(id));
     return { projects: await Promise.all(ids.map((id) => this.lock(id, async () => {
       try {
         const { records } = await this.load(id);
@@ -399,6 +406,7 @@ export class Store {
     const data = projectCreateInput.parse(input);
     const project = createProject(data.name, { id: data.id, icon: data.icon });
     if (isLooseProject(project.id)) throw new ApiError(409, 'RESERVED_PROJECT', 'This project ID is reserved for loose diagrams.');
+    if (isTemplateProject(project.id)) throw new ApiError(409, 'RESERVED_PROJECT', 'This project ID is reserved for the template.');
     return this.lock(project.id, async () => {
       if (await this.disk.exists(project.id)) throw new ApiError(409, 'ALREADY_EXISTS', 'Project ID already exists.');
       await this.disk.write(projectPath(project.id), jsonBytes(project));
@@ -422,11 +430,15 @@ export class Store {
     if (isLooseProject(id) && !sceneId && (action === 'rename' || action === 'delete')) {
       throw new ApiError(400, 'RESERVED_PROJECT', 'The loose diagrams cannot be renamed or deleted as a project. Rename or delete each scene.');
     }
+    if (isTemplateProject(id) && !sceneId && (action === 'rename' || action === 'delete')) {
+      throw new ApiError(400, 'RESERVED_PROJECT', 'The template cannot be renamed or deleted as a project. Delete the template from its settings.');
+    }
     return this.lock(id, async () => {
       // The loose diagrams' project appears with its first diagram.
       if (isLooseProject(id) && action === 'createScene' && !(await this.disk.exists(projectPath(id)))) {
         await this.disk.write(projectPath(id), jsonBytes(createProject(LOOSE_PROJECT_NAME, { id: LOOSE_PROJECT_ID })));
       }
+      if (isTemplateProject(id) && action === 'createScene') await this.writeTemplateProject();
       await this.reconcile(id);
       const { tree, records, unreadable } = await this.load(id);
       this.refuseUnreadable(unreadable, sceneId);
@@ -459,8 +471,16 @@ export class Store {
           step = duplicateStep(target.document as Step, data.id);
           if (data.title !== undefined) step.title = data.title;
         } else {
-          const data = stepInput.parse(input);
-          step = createStep(data);
+          const { layoutId, ...data } = stepCreateInput.parse(input);
+          if (layoutId) {
+            const layout = await this.layoutStep(layoutId, id === TEMPLATE_PROJECT_ID ? { tree, records } : undefined);
+            step = createStep({ ...stepFromLayout(layout.step), ...data });
+            // The layout's images become the project's own, byte for byte, under the same file IDs.
+            if (id !== TEMPLATE_PROJECT_ID) for (const file of Object.values(step.files)) {
+              newAssets ??= new Map();
+              newAssets.set(file.path, await this.disk.read(`${TEMPLATE_PROJECT_ID}/${file.path}`));
+            }
+          } else step = createStep(data);
         }
         entry!.scene.stepIds.push(step.id); entry!.steps.push(step);
         resultPath = stepPath(id, sceneId!, step.id);
@@ -539,6 +559,136 @@ export class Store {
       return { document, revision: newRevision };
     });
   }
+  // -------------------------------------------------------------------------------------------------------------------
+  // The workspace template: an identity in .template/template.json and layouts, one step each, in its scenes.
+
+  /** Writes the template's project.json if it is missing. Call it with the template's lock held. */
+  private async writeTemplateProject() {
+    if (await this.disk.exists(projectPath(TEMPLATE_PROJECT_ID))) return;
+    await this.disk.write(projectPath(TEMPLATE_PROJECT_ID), jsonBytes(createProject(TEMPLATE_PROJECT_NAME, { id: TEMPLATE_PROJECT_ID })));
+    await this.reconcile(TEMPLATE_PROJECT_ID);
+  }
+  /** Makes the template's reserved project if it is not there yet, so its logo can be uploaded as one of its assets. */
+  async ensureTemplateProject() {
+    await this.lock(TEMPLATE_PROJECT_ID, () => this.writeTemplateProject());
+  }
+  /** The layouts, every step of every readable scene of the template's project, in order. Empty without the project. */
+  private async layoutSteps(state?: { tree: ProjectTree; records: Map<string, RecordFile> }) {
+    if (!state) {
+      if (!(await this.disk.exists(projectPath(TEMPLATE_PROJECT_ID)))) return { sceneId: null, steps: [] as Step[] };
+      state = await this.load(TEMPLATE_PROJECT_ID);
+    }
+    const { tree } = state;
+    const scenes = tree.project.sceneIds.map((id) => tree.scenes.find(({ scene }) => scene.id === id)).filter((entry) => !!entry);
+    const steps = scenes.flatMap(({ scene, steps }) => scene.stepIds.map((id) => steps.find((step) => step.id === id)!).filter(Boolean));
+    return { sceneId: scenes[0]?.scene.id ?? null, steps };
+  }
+  private async layoutStep(layoutId: string, state?: { tree: ProjectTree; records: Map<string, RecordFile> }) {
+    const step = (await this.layoutSteps(state)).steps.find((candidate) => candidate.id === layoutId);
+    if (!step) throw new ApiError(404, 'LAYOUT_NOT_FOUND', `The template has no layout "${layoutId}". Read the template to list its layouts.`);
+    return { step };
+  }
+  /** The template's identity, with its revision, and its layouts with their zones. No template is `null`. */
+  async template() {
+    return this.lock(TEMPLATE_PROJECT_ID, async () => {
+      let template: Template | null = null, revision: string | null = null, error: string | undefined;
+      if (await this.disk.exists(templatePath)) {
+        const bytes = await this.disk.read(templatePath);
+        revision = hash(bytes);
+        try { template = parseTemplate(JSON.parse(bytes.toString('utf8'))); }
+        catch (problem) { error = problem instanceof Error ? problem.message : 'Invalid template.'; }
+      }
+      let layouts: { sceneId: string | null; steps: Step[] } = { sceneId: null, steps: [] };
+      try { layouts = await this.layoutSteps(); }
+      catch (problem) { error ??= problem instanceof Error ? problem.message : 'The layouts cannot be read.'; }
+      return {
+        template, revision, layoutsSceneId: layouts.sceneId, layouts: layouts.steps.map(describeLayout),
+        ...(error ? { error } : {}),
+      };
+    });
+  }
+  /**
+   * Saves the identity. A first save makes the reserved project and, when it has no layouts yet, the default ones. A
+   * template that exists is replaced only with its current revision in If-Match.
+   */
+  async saveTemplate(input: unknown, revision?: string) {
+    const template = parseTemplate(input);
+    return this.lock(TEMPLATE_PROJECT_ID, async () => {
+      await this.writeTemplateProject();
+      if (await this.disk.exists(templatePath)) {
+        const current = hash(await this.disk.read(templatePath));
+        if (!revision) throw new ApiError(428, 'REVISION_REQUIRED', 'Send the current ETag in If-Match.');
+        if (revision !== `"${current}"`) throw new ApiError(409, 'REVISION_CONFLICT', 'The template changed. Read it again before writing.');
+      }
+      const bytes = templateBytes(template);
+      await this.disk.write(templatePath, bytes);
+      const state = await this.load(TEMPLATE_PROJECT_ID);
+      if (!state.tree.scenes.length) await this.writeLayouts(defaultLayoutSteps());
+      return { document: template, revision: hash(bytes) };
+    });
+  }
+  /** Removes the identity. The layouts stay, so a new template can use them. */
+  async deleteTemplate(revision?: string) {
+    return this.lock(TEMPLATE_PROJECT_ID, async () => {
+      if (!(await this.disk.exists(templatePath))) throw new ApiError(404, 'NOT_FOUND', 'This workspace has no template.');
+      const current = hash(await this.disk.read(templatePath));
+      if (!revision) throw new ApiError(428, 'REVISION_REQUIRED', 'Send the current ETag in If-Match.');
+      if (revision !== `"${current}"`) throw new ApiError(409, 'REVISION_CONFLICT', 'The template changed. Read it again before deleting it.');
+      await this.disk.remove(templatePath);
+      return null;
+    });
+  }
+  /** Replaces every layout with these steps, in one scene. Call it with the template's lock held and its project made. */
+  private async writeLayouts(steps: Step[], assets = new Map<string, Buffer>()) {
+    let state = await this.load(TEMPLATE_PROJECT_ID);
+    const known = new Map([...state.records.values()].filter((record) => record.kind === 'asset').map((record) => [assetName(record.id), record]));
+    for (const [path, bytes] of assets) {
+      const fileId = assetName(path.slice('assets/'.length));
+      const existing = known.get(fileId);
+      if (existing && (existing.path !== `${TEMPLATE_PROJECT_ID}/${path}` || existing.revision !== hash(bytes))) {
+        throw new ApiError(409, 'IMMUTABLE_ASSET', `The template already has a different image with the file ID ${fileId}.`);
+      }
+      if (!existing) await this.disk.write(`${TEMPLATE_PROJECT_ID}/${path}`, bytes);
+    }
+    if (assets.size) state = await this.load(TEMPLATE_PROJECT_ID);
+    const scene = createScene(TEMPLATE_LAYOUTS_SCENE_NAME, { id: state.tree.project.sceneIds[0] });
+    scene.stepIds = steps.map((step) => step.id);
+    const tree: ProjectTree = { project: { ...state.tree.project, sceneIds: [scene.id] }, scenes: [{ scene, steps }] };
+    await this.applyTree(TEMPLATE_PROJECT_ID, tree, state.records);
+  }
+  /** The template as one file: identity, layouts and the bytes of every image they use. */
+  async exportTemplate(): Promise<TemplateBundle> {
+    return this.lock(TEMPLATE_PROJECT_ID, async () => {
+      if (!(await this.disk.exists(templatePath))) throw new ApiError(404, 'NOT_FOUND', 'This workspace has no template.');
+      const template = parseTemplate(JSON.parse((await this.disk.read(templatePath)).toString('utf8')));
+      const { steps } = await this.layoutSteps();
+      const paths = new Set(steps.flatMap((step) => Object.values(step.files).map((file) => file.path)));
+      if (template.logo) paths.add(template.logo.path);
+      const assets: Record<string, string> = {};
+      for (const path of [...paths].sort()) assets[path] = (await this.disk.read(`${TEMPLATE_PROJECT_ID}/${path}`)).toString('base64');
+      return { format: TEMPLATE_BUNDLE_FORMAT, schemaVersion: SCHEMA_VERSION, template, layouts: steps, assets };
+    });
+  }
+  /** Replaces the identity and the layouts with a template file's. Images are added under their own file IDs. */
+  async importTemplate(input: unknown) {
+    const bundle = templateBundleSchema.parse(input);
+    const assets = new Map(Object.entries(bundle.assets).map(([path, base64]) => [path, Buffer.from(base64, 'base64')]));
+    const needed = new Set(bundle.layouts.flatMap((step) => Object.values(step.files).map((file) => file.path)));
+    if (bundle.template.logo) needed.add(bundle.template.logo.path);
+    for (const path of needed) if (!assets.has(path)) throw new ApiError(422, 'MISSING_ASSET', `The template file lacks ${path}.`);
+    return this.lock(TEMPLATE_PROJECT_ID, async () => {
+      await this.writeTemplateProject();
+      await this.writeLayouts(bundle.layouts, assets);
+      const bytes = templateBytes(bundle.template);
+      await this.disk.write(templatePath, bytes);
+      return { document: bundle.template, revision: hash(bytes) };
+    });
+  }
+  /** A step's layout, for a project's step being created from it. */
+  async layout(layoutId: string) {
+    return this.lock(TEMPLATE_PROJECT_ID, async () => (await this.layoutStep(layoutId)).step);
+  }
+
   /**
    * Moves a scene into another project, last or at `index`, with its steps, element IDs and images: a loose diagram into a project,
    * a scene out of one into the loose diagrams, or from one project to another. Files are copied, byte for byte, into a
@@ -549,6 +699,7 @@ export class Store {
   async moveScene(sourceId: string, sceneId: string, input: unknown, revision?: string) {
     const { projectId: targetId, index } = moveInput.parse(input);
     if (sourceId === targetId) throw new ApiError(400, 'MOVE_NOT_SUPPORTED', 'The scene is already in this project.');
+    if (isTemplateProject(sourceId) || isTemplateProject(targetId)) throw new ApiError(400, 'MOVE_NOT_SUPPORTED', 'The template\'s layouts cannot move to or from a project.');
     // Both projects are locked, always in the same order, so two moves cannot wait on each other.
     const [first, second] = [sourceId, targetId].sort();
     return this.lock(first, () => this.lock(second, async () => {

@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import { lstat, mkdir, open, readdir, realpath, rm, rmdir } from 'node:fs/promises';
 import { atomicRename } from './atomic-rename.js';
 import { dirname, join, relative, sep } from 'node:path';
-import { LOOSE_PROJECT_FOLDER, LOOSE_PROJECT_ID, idSchema, parseProject, parseScene, parseStep, type Project, type Scene, type Step } from '@paso/shared';
+import { LOOSE_PROJECT_FOLDER, LOOSE_PROJECT_ID, TEMPLATE_PROJECT_FOLDER, TEMPLATE_PROJECT_ID, idSchema, parseProject, parseScene, parseStep, type Project, type Scene, type Step } from '@paso/shared';
 import { ApiError, isMissing } from './errors.js';
 
 export type Document = Project | Scene | Step;
@@ -20,6 +20,9 @@ export function assetName(name: string) {
   return match[1];
 }
 
+/** Reserved project IDs and the hidden folders that hold them. A plain folder named like the ID is ignored. */
+const RESERVED_FOLDERS = new Map([[LOOSE_PROJECT_ID, LOOSE_PROJECT_FOLDER], [TEMPLATE_PROJECT_ID, TEMPLATE_PROJECT_FOLDER]]);
+
 /** All filesystem access is confined to this real root. No links below it. */
 export class Disk {
   private constructor(readonly root: string) {}
@@ -27,9 +30,11 @@ export class Disk {
     await mkdir(root, { recursive: true });
     return new Disk(await realpath(root));
   }
-  /** Paths name projects by ID. The reserved loose-diagrams project lives in its hidden folder instead. */
+  /** Paths name projects by ID. The reserved projects, loose diagrams and the template, live in hidden folders instead. */
   private folder(path: string) {
-    if (path === LOOSE_PROJECT_ID || path.startsWith(`${LOOSE_PROJECT_ID}/`)) return LOOSE_PROJECT_FOLDER + path.slice(LOOSE_PROJECT_ID.length);
+    for (const [id, folder] of RESERVED_FOLDERS) {
+      if (path === id || path.startsWith(`${id}/`)) return folder + path.slice(id.length);
+    }
     return path;
   }
   async path(path: string) {
@@ -126,13 +131,14 @@ export class Disk {
     }
     return records;
   }
-  /** Every project folder, the reserved loose-diagrams project included when its hidden folder exists. */
+  /** Every project folder, the reserved projects included when their hidden folders exist. */
   async projectIds() {
     const entries = await this.entries('');
+    const folder = (entry: { isDirectory(): boolean; isSymbolicLink(): boolean }) => entry.isDirectory() || entry.isSymbolicLink();
     const ids = entries.filter((entry) =>
-      (entry.isDirectory() || entry.isSymbolicLink()) && idSchema.safeParse(entry.name).success && entry.name !== LOOSE_PROJECT_ID,
+      folder(entry) && idSchema.safeParse(entry.name).success && !RESERVED_FOLDERS.has(entry.name),
     ).map((entry) => entry.name);
-    if (entries.some((entry) => entry.name === LOOSE_PROJECT_FOLDER && (entry.isDirectory() || entry.isSymbolicLink()))) ids.push(LOOSE_PROJECT_ID);
+    for (const [id, name] of RESERVED_FOLDERS) if (entries.some((entry) => entry.name === name && folder(entry))) ids.push(id);
     return ids.sort();
   }
 }

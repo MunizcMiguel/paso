@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const SCHEMA_VERSION = 1;
 
-const schemaVersionSchema = z.literal(SCHEMA_VERSION, {
+export const schemaVersionSchema = z.literal(SCHEMA_VERSION, {
   error: (issue) => typeof issue.input === 'number' && issue.input > SCHEMA_VERSION
     ? `Schema version ${issue.input} is newer than supported version ${SCHEMA_VERSION}. Upgrade Paso before opening this file.`
     : `Unsupported schemaVersion. Expected ${SCHEMA_VERSION}.`,

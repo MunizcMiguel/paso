@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { idSchema, isLooseProject } from '@paso/shared';
+import { idSchema, isLooseProject, isTemplateProject } from '@paso/shared';
 import { WebSocketServer, WebSocket } from 'ws';
 import { z } from 'zod';
 import { assetName } from './disk.js';
@@ -378,6 +378,31 @@ export async function startServer(options: StartServerOptions) {
         response.end(agentReply.file.bytes); return;
       }
       if (agentReply) { send(response, agentReply.status, agentReply.data); return; }
+      if (parts[0] === 'api' && parts[1] === 'template') {
+        // The open workspace's template: its identity, its layouts, and the whole template as one file.
+        const { store } = current;
+        if (parts.length === 2) {
+          if (method === 'GET') { const template = await store.template(); send(response, 200, template, template.revision ?? undefined); return; }
+          if (method === 'PUT') {
+            const saved = await store.saveTemplate(await json(), revision);
+            broadcast({ type: 'template' });
+            send(response, 200, saved, saved.revision); return;
+          }
+          if (method === 'DELETE') { await store.deleteTemplate(revision); broadcast({ type: 'template' }); send(response, 204); return; }
+          throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Unsupported method.');
+        }
+        if (parts.length === 3 && parts[2] === 'file') {
+          if (method === 'GET') { send(response, 200, await store.exportTemplate()); return; }
+          if (method === 'PUT') {
+            const imported = await store.importTemplate(await json());
+            broadcast({ type: 'template' });
+            send(response, 200, imported, imported.revision); return;
+          }
+          throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Unsupported method.');
+        }
+        if (parts.length === 4 && parts[2] === 'layouts' && method === 'GET') { send(response, 200, await store.layout(idSchema.parse(parts[3]))); return; }
+        throw new ApiError(404, 'NOT_FOUND', 'Route not found.');
+      }
       if (parts[0] !== 'api' || parts[1] !== 'projects') throw new ApiError(404, 'NOT_FOUND', 'Route not found.');
       // Every project route works in the open workspace.
       const { store, runs } = current;
@@ -397,7 +422,7 @@ export async function startServer(options: StartServerOptions) {
         // “Open folder”: the project's own folder, named by its ID under the data directory.
         if (method !== 'POST') throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Unsupported method.');
         // The loose diagrams' hidden folder is not a project the person opens.
-        if (isLooseProject(projectId)) throw new ApiError(404, 'NOT_FOUND', 'Project not found.');
+        if (isLooseProject(projectId) || isTemplateProject(projectId)) throw new ApiError(404, 'NOT_FOUND', 'Project not found.');
         await store.read(projectId);
         try { await (options.openFolder ?? openInFileManager)(join(await realpath(current.workspace.path), projectId)); }
         catch { throw new ApiError(500, 'REVEAL_FAILED', 'Could not open the project folder.'); }
@@ -424,6 +449,8 @@ export async function startServer(options: StartServerOptions) {
       } else if (parts[3] === 'assets' && parts.length === 5) {
         assetName(parts[4]);
         if (method !== 'GET' && method !== 'PUT' && method !== 'DELETE') throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Unsupported method.');
+        // The template's logo is uploaded before its first save, so the reserved project is made for it.
+        if (method === 'PUT' && isTemplateProject(projectId)) await store.ensureTemplateProject();
         const asset = await store.asset(projectId, parts[4], method,
           method === 'PUT' ? await body(request, options.maxAssetBytes ?? 50 * 1024 * 1024) : undefined, revision);
         if (method === 'GET' && asset && 'bytes' in asset) {

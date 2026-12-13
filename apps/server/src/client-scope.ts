@@ -21,6 +21,8 @@ export function clientOperation(method: string | undefined, parts: string[]): Cl
   // Formulas are measured before they are drawn; it reads and writes nothing.
   if (method === 'POST' && is('formulas', 'render')) return { write: false };
   if (method === 'GET' && is('view')) return { write: false };
+  // The workspace template, with its layouts and zones, guides new steps; reading it changes nothing.
+  if (method === 'GET' && is('template')) return { write: false };
   if (method === 'DELETE' && is('client-session')) return { write: false };
   if (route[0] !== 'projects') throw refuse();
   if (method === 'GET' && is('projects')) return { write: false };
