@@ -1,0 +1,33 @@
+/* Settings › “Template…”: a live preview of a slide's header and footer on top, then the form in short sections, and
+   the actions on the sunken band. The form scrolls between them; the actions stay in view. */
+.dialog--template { width: min(640px, 100%); max-height: calc(100vh - 2 * var(--space-4)); display: flex; flex-direction: column; overflow: hidden auto; }
+.dialog--template .dialog__actions { position: sticky; bottom: 0; margin-top: auto; padding-top: var(--space-4); }
+.template__preview {
+  display: block; width: 100%; aspect-ratio: 16 / 10; margin-top: var(--space-3); border-radius: var(--radius-md);
+  background: light-dark(#ffffff, #121212); box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.template__form { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-4); }
+.template__heading { margin-bottom: var(--space-2); color: var(--ink-2); font-size: var(--text-12); font-weight: var(--weight-semibold); }
+.template__section { display: flex; flex-direction: column; gap: var(--space-2); }
+.template__field { display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: var(--space-3); }
+.template__field > span { color: var(--ink-2); }
+.template__input {
+  min-width: 0; height: var(--control-h); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-md);
+  background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-sm); color: var(--ink);
+}
+.template__input::placeholder { color: var(--ink-3); }
+.template__input:focus-visible { box-shadow: inset 0 0 0 1px var(--accent-line), var(--focus-ring); outline: none; }
+.template__logo { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-h); }
+/* The logo sits on white in both themes, as it does in a dark presentation. */
+.template__logo img { height: 40px; max-width: 200px; object-fit: contain; padding: 4px; border-radius: var(--radius-sm); background: #ffffff; box-shadow: inset 0 0 0 1px var(--line); }
+.template__none { color: var(--ink-3); }
+.template__choices, .template__checks { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.template__choice { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.template__colors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); }
+.template__color { display: grid; grid-template-columns: 32px 1fr 96px; align-items: center; gap: var(--space-2); }
+.template__color input[type='color'] { width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; cursor: pointer; }
+.template__hex { font-family: var(--font-mono); font-size: var(--text-12); }
+.template__note { color: var(--ink-2); line-height: var(--leading-prose); }
+.template__section > .btn { align-self: flex-start; }
+.template__actions { align-items: center; }
+.template__secondary { display: flex; gap: var(--space-2); margin-right: auto; }

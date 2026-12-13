@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startServer } from '@paso/server';
-import { createStep, type Step } from '@paso/shared';
+import { createStep, createTemplate, type Step } from '@paso/shared';
 import { ApiClient } from '../lib/api';
 import { StepActions, StructureError } from './step-actions';
 import { StepStore, type Draft, type Recovery, type Session, type Target } from './step-store';
@@ -56,6 +56,16 @@ describe('Add step and Duplicate step', () => {
     expect(added.title).toBeUndefined(); expect(added.speakerNotes).toBeUndefined();
     expect(elementIds(await content(s, s.ids[0]))).toEqual(['r1', 'late']);   // and the step it came from was saved
     expect(session.status).toBe('saved');
+  });
+  it('Add from layout: a new step at the end with the layout\'s frames, marked as zone guides', async () => {
+    const s = await scene(2);
+    const saved = await api.saveTemplate(createTemplate('University'));
+    expect(saved.document.name).toBe('University');
+    const id = await actions.fromLayout(s.projectId, s.sceneId, 'layout-figure-formulas');
+    expect(await order(s)).toEqual([...s.ids, id]);
+    const frames = (await content(s, id)).elements.filter((element) => element.type === 'frame');
+    expect(frames.map((frame) => frame.name)).toEqual(['figure', 'formulas']);
+    expect(frames.every((frame) => (frame.customData as { pasoZone?: unknown } | undefined)?.pasoZone)).toBe(true);
   });
   it('Add in an empty scene makes a blank step', async () => {
     const s = await scene(0);

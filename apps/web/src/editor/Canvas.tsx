@@ -18,8 +18,11 @@ import { PREVIOUS_CAMERA, resolveStepCamera } from '@paso/shared';
 import type { ServiceEvent } from '../state/projects-store';
 import { StepBar } from './StepBar';
 import { stripKey, useStepStrip } from './loose-strip';
+import { isTemplateProject } from '@paso/shared';
+import { useTemplate } from '../template/use-template';
 
 const StepCanvas = lazy(() => import('./StepCanvas'));
+const noEvents = () => () => {};
 const messages = { failed: "Couldn't save. Your work is still in this browser.", conflict: 'The step changed outside Paso. Your local work is kept.' };
 
 function download(session: Session) {
@@ -67,6 +70,9 @@ export default function Canvas({ api, store, actions, projectId, projectName, sc
   const notesId = useId();
   const theme = useTheme();
   const scene = scenes?.find((item) => item.document.id === route.sceneId)?.document;
+  // The workspace template's layouts, offered for a new step everywhere but in the template's own layouts.
+  const template = useTemplate(api, subscribeEvents ?? noEvents).state;
+  const layouts = !isTemplateProject(projectId) && template?.template ? template.layouts : undefined;
   const stepIds = useMemo(() => scene?.stepIds ?? [], [scene]);
   const stepId = scene?.stepIds.includes(route.stepId ?? '') ? route.stepId : undefined;
   const current = store.current();
@@ -192,6 +198,7 @@ export default function Canvas({ api, store, actions, projectId, projectName, sc
         stepIds={stepIds} currentId={stepId} svgs={svgs} titles={titles} stepAgentStates={stepAgentStates} busy={busy}
         onSelect={(id) => { if (id !== stepId) navigate({ ...route, sceneId: scene.id, stepId: id }); }}
         onAdd={() => void copy(() => actions.add(projectId, scene.id, stepIds.at(-1)))()}
+        layouts={layouts} onAddFromLayout={(layoutId) => void copy(() => actions.fromLayout(projectId, scene.id, layoutId))()}
         onDuplicate={(id) => void copy(() => actions.duplicate({ projectId, sceneId: scene.id, stepId: id }))()}
         onNudge={async (id, delta) => { const result = await actions.nudge(projectId, scene.id, id, delta).catch((failure: Error) => { setError(failure.message); throw failure; }); await refreshScenes(); return result; }}
         onMove={async (id, index) => { try { await actions.move(projectId, scene.id, id, index); } catch (failure) { setError((failure as Error).message); throw failure; } await refreshScenes(); }}

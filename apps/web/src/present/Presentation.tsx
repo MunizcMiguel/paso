@@ -22,6 +22,8 @@ import { usePresenterPointer } from './use-presenter-pointer';
 import type { PresenterSnapshot, SaveNotes } from './presenter-channel';
 import { PresentNotes } from './PresentNotes';
 import { saveScene } from './save-check';
+import { identityBands, identitySvg, identityUrl } from '../template/identity';
+import { useIdentity } from '../template/use-template';
 
 /** How long the pointer must rest before it hides. */
 const CURSOR_IDLE_MS = 2000;
@@ -84,6 +86,9 @@ export default function Presentation({ api, store, projectId, sceneId, sceneName
   const [deck, setDeck] = useState<Deck>();
   const [currentId, setCurrentId] = useState(startStepId);
   const [viewport, setViewport] = useState(viewportNow);
+  // A workspace template paints its header and footer over every slide, and the drawing is framed between them.
+  const identity = useIdentity(api, projectId, subscribeEvents);
+  const framing = useMemo<Viewport>(() => identity ? { ...viewport, inset: identityBands(viewport) } : viewport, [identity, viewport]);
   const [shown, setShown] = useState<Shown>();
   const [progress, setProgress] = useState(0);
   const [startedAt] = useState(Date.now);
@@ -223,7 +228,7 @@ export default function Presentation({ api, store, projectId, sceneId, sceneName
   // a change to that camera; arriving on it from a step with the same camera does not move the view.
   // Keyed by value: a deck read again after a change elsewhere has a new but equal content, and must not count as a resize.
   const contentKey = JSON.stringify(deck?.content ?? null);
-  const frame = useMemo(() => presentationFrame(JSON.parse(contentKey), viewport), [contentKey, viewport]);
+  const frame = useMemo(() => presentationFrame(JSON.parse(contentKey), framing), [contentKey, framing]);
   const stepCamera = deck && index >= 0 ? resolveStepCamera(deck.steps.map((item) => item.document), index)?.camera : undefined;
   const keepsPrevious = step?.document.camera === PREVIOUS_CAMERA;
   const cameraSignature = stepCamera ? JSON.stringify(stepCamera) : '';
@@ -266,7 +271,7 @@ export default function Presentation({ api, store, projectId, sceneId, sceneName
     if (!stepId) return;
     const before = last.current;
     last.current = { stepId, camera: cameraSignature, frame };
-    home.current = stepCamera ? cameraZoom(stepCamera, frame, viewport) : NO_ZOOM;
+    home.current = stepCamera ? cameraZoom(stepCamera, frame, framing) : NO_ZOOM;
     const resized = before.frame !== undefined && before.frame !== frame;
     if (!stepCamera && !before.camera && !resized) return;
     if (keepsPrevious && before.stepId !== stepId && before.camera === cameraSignature && !resized) return;
@@ -274,7 +279,7 @@ export default function Presentation({ api, store, projectId, sceneId, sceneName
     setZoom(home.current);
     // stepCamera is read through its signature, so a new object with the same box does not move the view. keepsPrevious
     // matters only on arriving at a step, when the effect runs anyway.
-  }, [stepId, cameraSignature, frame, viewport]);
+  }, [stepId, cameraSignature, frame, framing]);
   const view = useCallback((action: ViewAction) => {
     if (action === 'zoomReset') { setMotion('zoom'); setZoom(home.current); return; }
     const size = viewportNow();
@@ -282,18 +287,23 @@ export default function Presentation({ api, store, projectId, sceneId, sceneName
     setMotion('zoom');
     setZoom((current) => zoomViewAt(current, current.scale + (action === 'zoomIn' ? VIEW_ZOOM_STEP : -VIEW_ZOOM_STEP), around));
   }, []);
+  const stepTitle = step?.document.title;
+  const identityPicture = useMemo(() => identity && index >= 0
+    ? identityUrl(identitySvg(identity, { sceneName, stepTitle, number: index + 1, count: stepCount }, viewport, theme))
+    : undefined, [identity, sceneName, stepTitle, index, stepCount, viewport, theme]);
   const snapshot = useMemo<PresenterSnapshot>(() => ({
     scene: sceneName, theme, startedAt,
     current: step && { id: step.id, number: index + 1, count: stepCount, title: step.document.title, notes },
     audience: {
       viewport, zoom, motion, failed: shown?.result.failed,
-      picture: current && { key: current.key, image: current.image, paper: current.paper, rect: frameOf(current, viewport) },
+      picture: current && { key: current.key, image: current.image, paper: current.paper, rect: frameOf(current, framing) },
+      identity: identityPicture,
     },
     next: nextStep && {
       title: nextStep.document.title, failed: preview?.failed,
       picture: preview?.page && { key: preview.page.key, image: preview.page.image, paper: preview.page.paper },
     },
-  }), [sceneName, theme, startedAt, step, index, stepCount, notes, nextStep, preview, current, shown?.result.failed, viewport, zoom, motion]);
+  }), [sceneName, theme, startedAt, step, index, stepCount, notes, nextStep, preview, current, shown?.result.failed, viewport, framing, identityPicture, zoom, motion]);
   const presenter = usePresenter(snapshot, act, saveNotes);
   const presenterOpen = presenter.isOpen;
   const cursorHidden = idle && !panReady && !panning;
@@ -353,10 +363,12 @@ export default function Presentation({ api, store, projectId, sceneId, sceneName
     <div className="present__stage" data-zoomed={zoomed || undefined} data-motion={motion} style={zoomed ? { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` } : undefined}>
       {[...pages.values()].map(({ page, state }) => <div key={page.key} className="present__page" data-state={state} data-step-id={page.stepId}>
         <div className="present__paper" style={{ background: page.paper }} />
-        <img src={page.url} alt="" draggable={false} style={frameOf(page, viewport)} />
+        <img src={page.url} alt="" draggable={false} style={frameOf(page, framing)} />
       </div>)}
       {shown?.result.failed && <div className="present__page" data-state="current"><p className="present__message" role="alert">Couldn't draw this step.</p></div>}
     </div>
+    {/* Over the drawing, which zooms and pans under it, and under the controls and the laser. */}
+    {identityPicture && <img className="present__identity" src={identityPicture} alt="" aria-hidden="true" draggable={false} />}
     {lasers.map((laser) => <Laser key={laser.press} start={pointer.current} held={laser.held}
       onTrace={presenter.active ? (outline) => presenter.trace(laser.press, outline) : undefined} />)}
     {/* A minimal frame: the mark and the way out on top, the step and where you are below. It fades with the pointer. */}
@@ -379,7 +391,8 @@ export default function Presentation({ api, store, projectId, sceneId, sceneName
       <PresentNotes heading={<>Rehearsal notes <kbd>N</kbd></>} step={snapshot.current} save={saveNotes} />
     </section>}
     <div className="present__bar present__bar--bottom">
-      <p className="present__title">{step?.document.title}</p>
+      {/* With a template, the step's title is in the header. */}
+      <p className="present__title">{identityPicture ? '' : step?.document.title}</p>
       <p className="present__hint" aria-hidden="true" title="Pinch or use Ctrl/Cmd + wheel to zoom. Pan with two fingers, the wheel or Space + drag.">← → steps · hold: laser · + − zoom{!presenter.active && ' · N rehearsal notes'}{zoomed && zoom !== home.current ? ` · ${Math.round(zoom.scale * 100)}%, 0 resets` : ''}</p>
     </div>
     {stepCount > 0 && <div className="indicator">

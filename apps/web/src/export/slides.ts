@@ -6,6 +6,8 @@ import { cameraZoom, NO_ZOOM, presentationFrame, type Viewport } from '../presen
 import { drawStep, loadDeck, type Deck } from '../present/pages';
 import { buildPdf, compressRgb, rgbOf, type PdfPage } from './pdf';
 import { buildPptx, type PptxSlide } from './pptx';
+import { identityBands, identitySvg, identityUrl } from '../template/identity';
+import { loadIdentity } from '../template/use-template';
 
 export type ExportFormat = 'pptx' | 'pdf';
 export const EXPORT_FORMATS: Record<ExportFormat, { extension: string; mimeType: string }> = {
@@ -146,6 +148,14 @@ async function rasterize(svg: SVGSVGElement, paper: string, pixels: Viewport) {
   } finally { URL.revokeObjectURL(url); }
 }
 
+/** Paints a template's header and footer over a slide already drawn. */
+async function paintIdentity(context: CanvasRenderingContext2D, svg: string, pixels: Viewport) {
+  const image = new Image(pixels.width, pixels.height);
+  image.src = identityUrl(svg);
+  await image.decode();
+  context.drawImage(image, 0, 0, pixels.width, pixels.height);
+}
+
 const png = (canvas: HTMLCanvasElement) => new Promise<Uint8Array>((resolve, reject) => canvas.toBlob((blob) => {
   if (!blob) { reject(new Error("Couldn't encode a slide.")); return; }
   blob.arrayBuffer().then((buffer) => resolve(new Uint8Array(buffer)), reject);
@@ -166,12 +176,19 @@ export async function exportScene({ api, projectId, sceneId, sceneName, format, 
   if (total === 0) throw new Error('This scene has no steps to export.');
   const pages: PdfPage[] = [];
   const slides: PptxSlide[] = [];
+  // With a workspace template, each slide has its header and footer, and the drawing is framed between them, as in Present.
+  const identity = await loadIdentity(api, projectId);
+  const view: Viewport = identity ? { ...SLIDE_VIEW, inset: identityBands(SLIDE_VIEW) } : SLIDE_VIEW;
   for (const [index, step] of deck.steps.entries()) {
     signal?.throwIfAborted();
     onProgress?.({ done: index, total });
     const { svg, paper } = await drawStep(api, projectId, deck, step, theme);
-    frameSvg(svg, deck.anchor, slideRegion(deck, index), SLIDE_PIXELS);
+    frameSvg(svg, deck.anchor, slideRegion(deck, index, view), SLIDE_PIXELS);
     const { canvas, context } = await rasterize(svg, paperColor(paper, theme, browserColor), SLIDE_PIXELS);
+    if (identity) {
+      const slide = { sceneName, stepTitle: step.document.title, number: index + 1, count: total };
+      await paintIdentity(context, identitySvg(identity, slide, SLIDE_VIEW, theme, { pixels: SLIDE_PIXELS }), SLIDE_PIXELS);
+    }
     if (format === 'pdf') {
       const pixels = context.getImageData(0, 0, SLIDE_PIXELS.width, SLIDE_PIXELS.height).data;
       pages.push({ ...SLIDE_PIXELS, picture: compressRgb(rgbOf(pixels), SLIDE_PIXELS.width, SLIDE_PIXELS.height), title: step.document.title?.trim() || `Step ${index + 1}` });

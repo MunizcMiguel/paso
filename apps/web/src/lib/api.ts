@@ -1,4 +1,4 @@
-import type { Project, RenderedFormula, Scene, Step } from '@paso/shared';
+import type { Project, RenderedFormula, Scene, Step, Template, TemplateBundle, TemplateLayout } from '@paso/shared';
 import type { Target, Binaries } from '../editor/step-store';
 import type { DesktopBridge } from './desktop';
 
@@ -22,6 +22,9 @@ export type ProjectEnvelope = { document: Project; revision: string };
 export type ProjectListItem = ({ id: string } & ProjectEnvelope) | { id: string; error: { code: string; message: string } };
 /** A scene whose files can't be read: its ID, its name when its scene.json has one, and why. It can't be opened. */
 export type UnreadableScene = { id: string; name?: string; message: string };
+
+/** The open workspace's template: its identity (null without one), the identity's revision, and its layouts. */
+export type TemplateState = { template: Template | null; revision: string | null; layoutsSceneId: string | null; layouts: TemplateLayout[]; error?: string };
 
 /** A folder of projects. `default` is the service's own folder, always listed. */
 /** `filter` is what the sidebar shows of the workspace: a project's ID, `LOOSE_PROJECT_ID`, or null for everything. */
@@ -275,7 +278,8 @@ export class ApiClient {
     return this.request<ProjectEnvelope>(`/projects/${encodeURIComponent(projectId)}/scenes`, { method: 'PUT', body: { ids }, revision });
   }
   /** Appends a step. With no content it is blank; with a body it is a snapshot of that content, element IDs included. */
-  createStep(projectId: string, sceneId: string, body: Partial<Pick<Step, 'title' | 'speakerNotes' | 'camera' | 'elements' | 'appState' | 'files'>> = {}) {
+  /** With `layoutId`, the step starts as a copy of that template layout, its frames marked as zone guides. */
+  createStep(projectId: string, sceneId: string, body: Partial<Pick<Step, 'title' | 'speakerNotes' | 'camera' | 'elements' | 'appState' | 'files'>> & { layoutId?: string } = {}) {
     return this.request<{ document: Step; revision: string }>(`${this.scenePath(projectId, sceneId)}/steps`, { method: 'POST', body });
   }
   /** The copy is appended to the scene. `revision` is the revision of the step being copied. */
@@ -310,6 +314,16 @@ export class ApiClient {
       await this.asset(target.projectId, entry.path, { method: 'PUT', body: new Blob([content], { type: binary.mimeType }), keepalive });
     }
   }
+
+  getTemplate() { return this.request<TemplateState>('/template'); }
+  /** `revision` is the identity's current one; a first save sends none. */
+  saveTemplate(template: Template, revision?: string | null) {
+    return this.request<{ document: Template; revision: string }>('/template', { method: 'PUT', body: template, revision: revision ?? undefined });
+  }
+  deleteTemplate(revision: string) { return this.request<void>('/template', { method: 'DELETE', revision }); }
+  exportTemplate() { return this.request<TemplateBundle>('/template/file'); }
+  importTemplate(bundle: unknown) { return this.request<{ document: Template; revision: string }>('/template/file', { method: 'PUT', body: bundle }); }
+  getLayout(id: string) { return this.request<Step>(`/template/layouts/${encodeURIComponent(id)}`); }
 
   renderFormula(latex: string, signal: AbortSignal) {
     return this.request<RenderedFormula>('/formulas/render', { method: 'POST', body: { latex }, signal });

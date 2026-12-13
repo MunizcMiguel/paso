@@ -24,6 +24,18 @@ function setup(extra: Partial<ReturnType<typeof handlers> & { stepIds: string[];
 const frame = (n: number) => screen.getByRole('button', { name: new RegExp(`^Step ${n}`) });
 
 describe('step carousel', () => {
+  it('offers the template layouts for a new step, and only when there are some', async () => {
+    const onAddFromLayout = vi.fn<(layoutId: string) => void>();
+    const { redraw } = setup();
+    expect(screen.queryByRole('button', { name: 'Add step from layout' })).toBeNull();
+    redraw({ ...{ layouts: [{ id: 'layout-cover', title: 'Cover' }, { id: 'layout-figure-formulas', title: 'Figure + formulas' }], onAddFromLayout } } as never);
+    await userEvent.click(screen.getByRole('button', { name: 'Add step from layout' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Cover', 'Figure + formulas']);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Figure + formulas' }));
+    expect(onAddFromLayout).toHaveBeenCalledExactlyOnceWith('layout-figure-formulas');
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
   it('marks the current step, numbers every frame and keeps one tab stop', () => {
     setup();
     expect(frame(2)).toHaveAttribute('aria-current', 'step');

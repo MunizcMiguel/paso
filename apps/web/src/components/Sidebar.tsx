@@ -18,6 +18,8 @@ type Props = {
   canvasMenu: CanvasMenu;
   /** Opens Settings › “Connect an agent…”. */
   onConnectAgent?: () => void;
+  /** Opens Settings › “Template…”. */
+  onTemplate?: () => void;
   /** The workspace switcher, given the footer toolbar's tab stop for it. */
   workspace: (stop: { tabIndex: number; onFocus: () => void }) => ReactNode;
   children: ReactNode;
@@ -27,7 +29,7 @@ type Props = {
  * The sidebar, as VS Code's activity bar: its top row chooses the panel (Projects or the agent's chat), its foot holds the
  * workspace and the gear. It never changes the view, which the switch in the main view's corner chooses.
  */
-export function Sidebar({ panel, agentAvailable, working = false, onPanel, canvasMenu, onConnectAgent, workspace, children }: Props) {
+export function Sidebar({ panel, agentAvailable, working = false, onPanel, canvasMenu, onConnectAgent, onTemplate, workspace, children }: Props) {
   const gear = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const canvas = useCanvasMenu(canvasMenu);
@@ -83,7 +85,7 @@ export function Sidebar({ panel, agentAvailable, working = false, onPanel, canva
           </button>
         </div>
       </div>
-      {menuOpen && gear.current && <SettingsMenu anchor={gear.current} canvas={canvas} onClose={() => setMenuOpen(false)} onConnectAgent={onConnectAgent} />}
+      {menuOpen && gear.current && <SettingsMenu anchor={gear.current} canvas={canvas} onClose={() => setMenuOpen(false)} onConnectAgent={onConnectAgent} onTemplate={onTemplate} />}
     </div>
   );
 }

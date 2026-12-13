@@ -41,6 +41,20 @@ it('draws the audience cursor at its hotspot, to scale, with the matching theme'
   expect(cursor()).toBeNull();
 });
 
+it('shows the template\'s header and footer over the audience preview', () => {
+  const snapshot: PresenterSnapshot = {
+    scene: 'Example', theme: 'light', startedAt: Date.now(),
+    current: { id: 'step-1', number: 1, count: 2 },
+    audience: { viewport: { width: 1600, height: 1000 }, zoom: NO_ZOOM, motion: 'none', identity: 'data:image/svg+xml,%3Csvg%2F%3E' },
+  };
+  const { container } = render(<PresenterView session="present-test" />);
+  const receive = vi.mocked(connectPresenter).mock.lastCall![1];
+  act(() => receive.update(snapshot));
+  expect(container.querySelector<HTMLImageElement>('.present__identity')?.getAttribute('src')).toBe('data:image/svg+xml,%3Csvg%2F%3E');
+  act(() => receive.update({ ...snapshot, audience: { ...snapshot.audience!, identity: undefined } }));
+  expect(container.querySelector('.present__identity')).toBeNull();
+});
+
 it('keeps an open draft assigned to its step while the audience advances', async () => {
   const snapshot: PresenterSnapshot = {
     scene: 'Example', theme: 'light', startedAt: Date.now(),

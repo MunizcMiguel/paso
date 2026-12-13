@@ -651,7 +651,7 @@ describe('the gear in the activity bar', () => {
     let menu = await screen.findByRole('menu', { name: 'Settings' });
     expect([...menu.querySelectorAll('[role^="menuitem"]')].map((item) => item.getAttribute('aria-label'))).toEqual([
       'Export image…', 'Insert formula…', 'Show grid', 'Zen mode', 'View mode', 'Light theme', 'Dark theme', 'System theme',
-      'Library', 'White', 'Light grey', 'Light blue', 'Light yellow', 'Light rose', 'Other colour…', 'Connect an agent…',
+      'Library', 'White', 'Light grey', 'Light blue', 'Light yellow', 'Light rose', 'Other colour…', 'Template…', 'Connect an agent…',
     ]);
     expect(menu.querySelector('[aria-disabled="true"]')).toBeNull();
     await user.click(within(menu).getByRole('menuitemcheckbox', { name: 'Show grid' }));
@@ -692,6 +692,7 @@ describe('the gear in the activity bar', () => {
     expect(within(menu).getByRole('menuitemradio', { name: 'Light theme' })).not.toHaveAttribute('aria-disabled');
     // Connecting an outside agent has nothing to do with a drawing: it works in the Studio too.
     expect(within(menu).getByRole('menuitem', { name: 'Connect an agent…' })).not.toHaveAttribute('aria-disabled');
+    expect(within(menu).getByRole('menuitem', { name: 'Template…' })).not.toHaveAttribute('aria-disabled');
     await user.click(within(menu).getByRole('menuitem', { name: 'Export image…' }));
     expect(screen.getByRole('menu', { name: 'Settings' })).toBeInTheDocument();   // nothing happens, and it stays open
     await user.click(within(menu).getByRole('menuitemradio', { name: 'Light theme' }));

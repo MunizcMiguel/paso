@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { LOOSE_PROJECT_ID, isLooseProject, type Project, type Scene } from '@paso/shared';
+import { LOOSE_PROJECT_ID, isLooseProject, isTemplateProject, type Project, type Scene } from '@paso/shared';
 import { ApiClient, ApiRequestError, UnavailableError, type AgentEvent, type ExternalSession, type ProjectListItem, type UnreadableScene, type WorkspaceListing } from '../lib/api';
 import { untilNewest } from '../lib/newest';
 
@@ -153,7 +153,8 @@ export class ProjectsStore {
       else void this.loadWorkspaces();
       return;
     }
-    if (!event.projectId || event.kind === 'asset') return;
+    // The template's layouts are not a project of the list: the template's own readers follow them.
+    if (!event.projectId || event.kind === 'asset' || isTemplateProject(event.projectId)) return;
     // A step's own edits change nothing the list shows. Creating or removing one is a scene or project event.
     if (event.kind === 'step' && event.type === 'updated') return;
     const known = this.state.rows.find((row) => row.id === event.projectId);

@@ -86,6 +86,17 @@ export class StepActions {
     }));
   }
 
+  /**
+   * "Add step from layout": a new step at the end, starting as a copy of a template layout, its frames marked as zone
+   * guides. It is a new slide, so it does not carry the drawing before it; the steps after it build on it as usual.
+   */
+  fromLayout(projectId: string, sceneId: string, layoutId: string) {
+    return this.serial(() => this.failure(async () => {
+      const created = await this.api.createStep(projectId, sceneId, { layoutId });
+      return created.document.id;
+    }));
+  }
+
   /** "Duplicate step": an exact copy of `target`, title and notes included, right after it. */
   duplicate(target: Target) {
     return this.serial(() => this.failure(async () => {

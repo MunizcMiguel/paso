@@ -1,7 +1,11 @@
 import type { StepCamera } from '@paso/shared';
 import type { Bounds } from '../editor/thumbnail-bounds';
 
-export type Viewport = { width: number; height: number };
+/**
+ * The screen, or a slide. `inset` is the height a template's header and footer take at the top and the bottom: the
+ * drawing is framed in the body between them.
+ */
+export type Viewport = { width: number; height: number; inset?: { top: number; bottom: number } };
 /** A world point (x, y) lands on screen at (x * scale + offsetX, y * scale + offsetY). */
 export type Frame = { scale: number; offsetX: number; offsetY: number };
 export type Rect = { left: number; top: number; width: number; height: number };
@@ -9,6 +13,8 @@ export type Rect = { left: number; top: number; width: number; height: number };
 /** Margins as a share of the screen, with a floor. The bottom floor keeps every drawing clear of the step indicator. */
 const MARGIN_SHARE = { x: 0.05, y: 0.06 };
 export const MARGIN_MIN = { x: 32, y: 48 };
+/** Inside a template's body the header and footer already set the drawing apart, and the indicator sits in the footer. */
+const BODY_MARGIN = { share: 0.04, min: 16 };
 /** A scene smaller than this is framed as if it were this big: a small sketch is shown large, not blown up to the edges of the screen. */
 export const MIN_EXTENT = { width: 480, height: 300 };
 /** A blank scene has nothing to fit. This is the camera of the mockups and of empty thumbnails. */
@@ -23,12 +29,19 @@ export const BLEED = 64;
  */
 export function presentationFrame(content: Bounds | null, viewport: Viewport): Frame {
   const [left, top, right, bottom] = content ?? BLANK;
-  const available = {
-    width: Math.max(1, viewport.width - 2 * Math.max(MARGIN_MIN.x, viewport.width * MARGIN_SHARE.x)),
-    height: Math.max(1, viewport.height - 2 * Math.max(MARGIN_MIN.y, viewport.height * MARGIN_SHARE.y)),
-  };
+  const available = framingArea(viewport);
   const scale = Math.min(available.width / Math.max(MIN_EXTENT.width, right - left), available.height / Math.max(MIN_EXTENT.height, bottom - top));
-  return { scale, offsetX: viewport.width / 2 - ((left + right) / 2) * scale, offsetY: viewport.height / 2 - ((top + bottom) / 2) * scale };
+  return { scale, offsetX: available.centreX - ((left + right) / 2) * scale, offsetY: available.centreY - ((top + bottom) / 2) * scale };
+}
+
+/** Where a drawing is fitted: the screen, or a template's body, inside the margins, and its centre. */
+export function framingArea(viewport: Viewport) {
+  const width = Math.max(1, viewport.width - 2 * Math.max(MARGIN_MIN.x, viewport.width * MARGIN_SHARE.x));
+  if (!viewport.inset) {
+    return { width, height: Math.max(1, viewport.height - 2 * Math.max(MARGIN_MIN.y, viewport.height * MARGIN_SHARE.y)), centreX: viewport.width / 2, centreY: viewport.height / 2 };
+  }
+  const body = Math.max(1, viewport.height - viewport.inset.top - viewport.inset.bottom);
+  return { width, height: Math.max(1, body - 2 * Math.max(BODY_MARGIN.min, body * BODY_MARGIN.share)), centreX: viewport.width / 2, centreY: viewport.inset.top + body / 2 };
 }
 
 /** The world rectangle every step of a scene is exported with, so all their drawings share one coordinate system. */
@@ -65,13 +78,10 @@ export function zoomAt(zoom: Zoom, factor: number, point: { x: number; y: number
  * past the scene's framing, and the screen stays covered, so a box near the edge of the scene is not centred exactly.
  */
 export function cameraZoom(camera: StepCamera, frame: Frame, viewport: Viewport): Zoom {
-  const available = {
-    width: Math.max(1, viewport.width - 2 * Math.max(MARGIN_MIN.x, viewport.width * MARGIN_SHARE.x)),
-    height: Math.max(1, viewport.height - 2 * Math.max(MARGIN_MIN.y, viewport.height * MARGIN_SHARE.y)),
-  };
+  const available = framingArea(viewport);
   const width = camera.width * frame.scale, height = camera.height * frame.scale;
   const scale = Math.min(ZOOM_MAX, Math.max(1, Math.min(available.width / width, available.height / height)));
   const centre = { x: camera.x * frame.scale + frame.offsetX + width / 2, y: camera.y * frame.scale + frame.offsetY + height / 2 };
   const clamp = (value: number, size: number) => Math.min(0, Math.max(size - size * scale, value));
-  return { scale, x: clamp(viewport.width / 2 - centre.x * scale, viewport.width), y: clamp(viewport.height / 2 - centre.y * scale, viewport.height) };
+  return { scale, x: clamp(available.centreX - centre.x * scale, viewport.width), y: clamp(available.centreY - centre.y * scale, viewport.height) };
 }

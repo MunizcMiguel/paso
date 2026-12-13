@@ -47,6 +47,22 @@ describe('the framing of a presentation', () => {
     }
   });
 
+  it('keeps the drawing between a template\'s header and footer, centred in what is left', () => {
+    for (const viewport of screens) {
+      const inset = { top: Math.round(viewport.height * 0.12), bottom: Math.round(viewport.height * 0.06) };
+      const banded = { ...viewport, inset };
+      const [left, top] = onScreen([content[0], content[1]], banded, content);
+      const [right, bottom] = onScreen([content[2], content[3]], banded, content);
+      expect(top).toBeGreaterThanOrEqual(inset.top);
+      expect(bottom).toBeLessThanOrEqual(viewport.height - inset.bottom);
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(right).toBeLessThanOrEqual(viewport.width);
+      // Centred in the body: equal room above and below, or left and right, whichever axis it does not fill.
+      const room = [top - inset.top, viewport.height - inset.bottom - bottom, left, viewport.width - right];
+      expect(Math.min(Math.abs(room[0] - room[1]), Math.abs(room[2] - room[3]))).toBeLessThan(1);
+    }
+  });
+
   it('does not blow up a tiny scene to the edges of the screen', () => {
     const tiny: Bounds = [0, 0, 20, 10];
     const { scale } = presentationFrame(tiny, { width: 1440, height: 900 });

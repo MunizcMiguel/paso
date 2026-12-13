@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
-import { Copy, Plus, Trash2 } from 'lucide-react';
+import { Copy, LayoutTemplate, Plus, Trash2 } from 'lucide-react';
+import { ActionMenu } from '../components/ActionMenu';
 import { Dialog } from '../components/Dialog';
 import { StepFrame } from '../components/StepFrame';
 import '../styles/carousel.css';
@@ -15,6 +16,9 @@ type Props = {
   busy: boolean;
   onSelect: (stepId: string) => void;
   onAdd: () => void;
+  /** The workspace template's layouts: a new step can start from one. Without them there is no such button. */
+  layouts?: ReadonlyArray<{ id: string; title: string }>;
+  onAddFromLayout?: (layoutId: string) => void;
   onDuplicate: (stepId: string) => void;
   /** Move one place. The caller reads the position when it runs, so a held key keeps working. */
   onNudge: (stepId: string, delta: -1 | 1) => Promise<{ index: number; count: number } | void>;
@@ -30,7 +34,9 @@ const HINT = 'Arrow keys: change step. Alt and arrow keys: move the step. Delete
  * The strip of steps under the canvas. It is not inside the Excalidraw container and never overlaps it.
  * Keys act only while focus is in here: Excalidraw uses bare keys, so nothing is bound on the window.
  */
-export function StepCarousel({ stepIds, currentId, svgs, titles, stepAgentStates, busy, onSelect, onAdd, onDuplicate, onNudge, onMove, onDelete }: Props) {
+export function StepCarousel({ stepIds, currentId, svgs, titles, stepAgentStates, busy, onSelect, onAdd, layouts, onAddFromLayout, onDuplicate, onNudge, onMove, onDelete }: Props) {
+  const layoutButton = useRef<HTMLButtonElement>(null);
+  const [choosingLayout, setChoosingLayout] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const frames = useRef(new Map<string, HTMLElement>());
   const refocus = useRef<string | undefined>(undefined);
@@ -143,7 +149,14 @@ export function StepCarousel({ stepIds, currentId, svgs, titles, stepAgentStates
       <button type="button" className="carousel__add" disabled={busy} onClick={onAdd} aria-label="Add step" title="Add a step at the end, starting from the last drawing">
         <Plus className="i" aria-hidden="true" />
       </button>
+      {layouts && layouts.length > 0 && onAddFromLayout && <button ref={layoutButton} type="button" className="carousel__add carousel__add--layout" disabled={busy}
+        aria-haspopup="menu" aria-expanded={choosingLayout} aria-label="Add step from layout" title="Add a step at the end, starting from a layout of the template"
+        onClick={() => setChoosingLayout((open) => !open)}>
+        <LayoutTemplate className="i" aria-hidden="true" />
+      </button>}
     </div>
+    {choosingLayout && layoutButton.current && layouts && onAddFromLayout && <ActionMenu anchor={layoutButton.current} label="Layouts" onClose={() => setChoosingLayout(false)}
+      actions={layouts.map((layout) => ({ label: layout.title, icon: <LayoutTemplate className="i" aria-hidden="true" />, onSelect: () => onAddFromLayout(layout.id) }))} />}
     {confirming && <Dialog title={`Delete step ${confirmingAt + 1}?`} onClose={() => { if (!deleteBusy) setConfirming(undefined); }}>
       <p className="dialog__text">Its drawing is deleted, and this can't be undone.{stepIds.length === 1 ? " It's the scene's last step: the scene will be empty." : ''}</p>
       {deleteError && <p className="dialog__error" role="alert">{deleteError}</p>}

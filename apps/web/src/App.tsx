@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { PanelLeft } from 'lucide-react';
-import { LOOSE_PROJECT_ID, isLooseProject, type Scene } from '@paso/shared';
+import { LOOSE_PROJECT_ID, TEMPLATE_PROJECT_ID, isLooseProject, isTemplateProject, type Scene } from '@paso/shared';
+import { useTemplateRow } from './template/use-template-row';
 import { ApiRequestError, UnavailableError } from './lib/api';
 import { ApiClient, type ClientConfig } from './lib/api';
 import { StepStore, targetKey, type Recovery } from './editor/step-store';
@@ -33,6 +34,7 @@ import { stepCount } from './components/LooseRow';
 const Canvas = lazy(() => import('./editor/Canvas'));
 const ConnectAgentDialog = lazy(() => import('./components/ConnectAgentDialog').then((module) => ({ default: module.ConnectAgentDialog })));
 const ExportDialog = lazy(() => import('./export/ExportDialog').then((module) => ({ default: module.ExportDialog })));
+const TemplateDialog = lazy(() => import('./template/TemplateDialog').then((module) => ({ default: module.TemplateDialog })));
 
 /** Below this the canvas would not fit beside a panel: the left spot's panel opens over the content, as a drawer. */
 const NARROW = '(max-width: 1063px)';
@@ -139,7 +141,10 @@ export function App({ config, recovery }: { config: ClientConfig; recovery?: Rec
     kind: 'ok', id: LOOSE_PROJECT_ID, project: { ...state.loose.project, name: looseDiagram.scene.name },
     revision: state.loose.revision, scenes: 1, steps: looseDiagram.steps, sceneList: [looseDiagram.scene], unreadable: [],
   } : undefined, [state.loose, looseDiagram]);
-  const row = looseOpen ? looseRow : state.rows.find((candidate) => candidate.id === route.projectId);
+  // The template's layouts open like a project, on the Canvas, though the project list never shows them.
+  const templateOpen = isTemplateProject(route.projectId);
+  const templateRow = useTemplateRow(api, store.subscribeEvents, templateOpen);
+  const row = looseOpen ? looseRow : templateOpen ? templateRow : state.rows.find((candidate) => candidate.id === route.projectId);
   const openProject = row?.kind === 'ok' ? row : undefined;
   const { scenes: projectScenes, refresh: refreshProjectScenes } = useScenes(api, openProject?.id ?? null, openProject?.revision);
   const onlySceneId = looseOpen ? looseDiagram?.id : undefined;
@@ -162,6 +167,8 @@ export function App({ config, recovery }: { config: ClientConfig; recovery?: Rec
   const [workspaceNotice, setWorkspaceNotice] = useState<string | null>(null);
   /** Settings › “Connect an agent…” is open. */
   const [connecting, setConnecting] = useState(false);
+  /** Settings › “Template…” is open. */
+  const [templating, setTemplating] = useState(false);
   /** The scene “Export…” was chosen for, from the sidebar. */
   const [exporting, setExporting] = useState<{ projectId: string; scene: Scene } | null>(null);
   /** The project the sidebar acts on: the open one, or another expanded there. */
@@ -463,6 +470,7 @@ export function App({ config, recovery }: { config: ClientConfig; recovery?: Rec
         onPanel={choosePanel}
         canvasMenu={canvasMenu}
         onConnectAgent={() => setConnecting(true)}
+        onTemplate={() => setTemplating(true)}
         workspace={(stop) => <WorkspaceSwitcher api={api} store={store} state={state} onSwitchWorkspace={switchWorkspace} onNotice={setWorkspaceNotice} {...stop} />}
       >
         {shown === 'projects' && (
@@ -562,6 +570,16 @@ export function App({ config, recovery }: { config: ClientConfig; recovery?: Rec
       : <div className="main"><MainView state={state} row={row} requestedId={route.projectId} onCreate={startCreating} onRetry={() => store.retry()} /></div>}
       {connecting && <Suspense fallback={null}>
         <ConnectAgentDialog api={api} external={agentState.external} onClose={() => setConnecting(false)} />
+      </Suspense>}
+      {templating && <Suspense fallback={null}>
+        <TemplateDialog
+          api={api} subscribeEvents={store.subscribeEvents} onClose={() => setTemplating(false)}
+          projects={[
+            ...state.rows.flatMap((candidate) => candidate.kind === 'ok' ? [{ id: candidate.id, name: candidate.project.name }] : []),
+            ...(state.loose?.diagrams.length ? [{ id: LOOSE_PROJECT_ID, name: 'Loose diagrams' }] : []),
+          ]}
+          onEditLayouts={(layoutsSceneId, layoutId) => navigate({ projectId: TEMPLATE_PROJECT_ID, view: 'canvas', sceneId: layoutsSceneId, ...(layoutId ? { stepId: layoutId } : {}) })}
+        />
       </Suspense>}
       {exporting && <Suspense fallback={null}>
         <ExportDialog

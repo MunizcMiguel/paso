@@ -17,6 +17,8 @@ export type AudiencePreview = {
   zoom: Zoom;
   motion: 'none' | 'zoom' | 'camera';
   picture?: PresenterPicture & { rect: Rect };
+  /** The template's header and footer, as the audience sees them, when the scene has a template. */
+  identity?: string;
   failed?: boolean;
 };
 export type PresenterSnapshot = {

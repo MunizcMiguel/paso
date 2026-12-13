@@ -44,6 +44,7 @@ function CurrentPreview({ view, pointer, laser, theme }: {
       <PreviewImage key={picture.key} image={picture.image} alt="Current step preview"
         style={{ left: x(rect.left), top: y(rect.top), width: x(rect.width), height: y(rect.height) }} />
     </div> : <p>{view.failed ? "Couldn't draw the preview." : 'Preparing preview…'}</p>}
+    {view.identity && <img className="present__identity" src={view.identity} alt="" aria-hidden="true" draggable={false} />}
     {laser.length > 0 && <svg className="laser" viewBox={`0 0 ${viewport.width} ${viewport.height}`} preserveAspectRatio="none" aria-hidden="true">
       {laser.map(([stroke, outline]) => <path key={stroke} d={outline} fill={LASER_COLOR} />)}
     </svg>}

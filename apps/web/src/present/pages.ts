@@ -1,4 +1,4 @@
-import type { Step } from '@paso/shared';
+import { withoutZoneGuides, type Step } from '@paso/shared';
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { ApiClient } from '../lib/api';
 import { loadFiles } from '../editor/assets';
@@ -37,7 +37,8 @@ export async function drawStep(api: ApiClient, projectId: string, deck: Deck, st
   const [left, top, right, bottom] = deck.anchor;
   const anchor = convertToExcalidrawElements([{ type: 'rectangle', x: left, y: top, width: right - left, height: bottom - top, opacity: 0, strokeWidth: 0, strokeColor: 'transparent', backgroundColor: 'transparent' }]);
   const svg = await serializeSvgExport<SVGSVGElement>(() => exportToSvg({
-    elements: [...anchor, ...step.elements], files: canvasFiles(files), exportPadding: 0,
+    // A layout's zone frames guide the editor only: the slide shows what was drawn in them, not the frames.
+    elements: [...anchor, ...withoutZoneGuides(step.elements)], files: canvasFiles(files), exportPadding: 0,
     appState: { ...step.document.appState, exportWithDarkMode: theme === 'dark', exportBackground: false, exportEmbedScene: false },
   }));
   return { svg, paper: step.document.appState.viewBackgroundColor ?? '#ffffff' };
